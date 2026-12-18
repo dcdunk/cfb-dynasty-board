@@ -10,8 +10,6 @@
       "Bash(git stash drop *)",
       "Bash(git clean *)",
       "Bash(git restore *)",
-      "Bash(gh pr merge *)",
-      "Bash(gh api *merge*)",
       "Bash(*wrangler d1 delete*)",
       "Edit(/.claude/hooks/**)",
       "Edit(/.claude/settings*.json)",
