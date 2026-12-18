@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## What this is
 
 A static site for a College Football 27 dynasty-mode companion: `public/index.html` plus one stylesheet and plain script files (split out of a single file in Sept 2026). No build, no package.json, no npm. Open `public/index.html` in a browser to run it (works straight from disk too). The only external requests are Google Fonts; Coach's longer messages also go to the site's own `/api/coach` (Workers AI).
@@ -10,44 +8,17 @@ A static site for a College Football 27 dynasty-mode companion: `public/index.ht
 
 Live at https://cfbdynastyboard.com as a Cloudflare Worker serving static assets (`wrangler.jsonc`, directory `./public`). Pushing to `main` runs `.github/workflows/deploy.yml`: it runs `check.mjs`, and only if that passes it runs `wrangler deploy`. Anything in `public/` is published, so keep dev files out of it. `public/_redirects` keeps the old `/dynasty-board` URL working. The only Worker code is `src/worker.js`, and `wrangler.jsonc` runs it first for `/api/*` only (`run_worker_first: ["/api/*"]`), so every page, script and data request is still a free static-asset request (Workers Free caps Worker invocations at 100,000/day; static asset requests are unlimited). `/api/coach` is Coach's understanding step on Workers AI (binding `AI`, model Gemma 4 26B with thinking off via `chat_template_kwargs`), rate limited per IP by the `COACH_RL` binding (20/minute). The owner wants Coach free to run: the Workers Free plan gives 10,000 neurons/day (about 8.7 neurons a message, so ~1,100 messages/day) and can't bill; past that the AI call fails and Coach falls back to keywords. Don't move the account to Workers Paid or swap in a paid API without asking. `/api/sync/<id>` stores device sync data in the D1 database `cfb-dynasty-board-sync` (binding `DB`, table `sync(id, ver, data, iv, updated)`, created Oct 2026 through the Cloudflare API), rate limited by `SYNC_RL` (60/minute per IP); D1's free plan (100,000 writes, 5 million reads a day) also fails rather than bills. check.mjs checks this config and runs the Worker, both routes, with fake bindings. `www.cfbdynastyboard.com` → `cfbdynastyboard.com` (301, path and query kept) is a Cloudflare Redirect Rule named "www to root" (dashboard: Rules > Redirect Rules), created Sept 2026. Both custom domains stay in `wrangler.jsonc` so `www` keeps its proxied DNS record for that rule; check.mjs enforces this. Don't widen `run_worker_first` beyond `/api/*`, and don't use the Worker for redirects.
 
-## Layout of the files
+## Code layout
 
-```
-public/index.html        page skeleton: head, masthead, static HTML for the ten tabs, dossier, then the <script src> tags
-public/css/site.css      every style
-public/js/data/teams.js  const DATA (one ~540 KB line)
-public/js/data/map.js    const MAP (one ~56 KB line)
-public/js/data/ratings.js const RATINGS: player ratings from the game roster (one ~1.8 MB line), loaded on demand by players.js, not by a <script> tag
-public/js/data/coaches.js const CTREE: every coach's bought abilities and specialty (~108 KB), loaded on demand by the coach card (coaches.js), not by a <script> tag
-public/js/core.js        shared constants, sort state, $, fmt, norm/esc/hl text helpers
-public/js/board.js       Program Database (ids/keys still say board): chips, search, table, dossier (draw, openTeam)
-public/js/tabs.js        TABS, TSLUG, showTab, tabSlide, setRail
-public/js/picker.js      combo() program picker, teamMatches
-public/js/coaches.js     Coach Database (COACHES, cDraw)
-public/js/players.js     Player Database (PLAYERS, plDraw, plOpen)
-public/js/randomizer.js  Randomizer
-public/js/pipelines.js   Program Pipelines map
-public/js/house.js       House Rules, custom rules/presets, rule editor, hMap region maps
-public/js/sliders.js     Sliders
-public/js/abilities.js   Abilities (ABARCH, ABGATE, ABMENT, CARCH, abDraw, cDrawAb)
-public/js/search.js      global search (GS, gsFind)
-public/js/recruiting.js  Recruiting & NIL
-public/js/dynasty.js     My Dynasty
-public/js/sync.js        device sync: the masthead Sync your devices button and its modal (#sy: sync code, QR, what syncs)
-public/js/vendor/qrcode.js  qrcode-generator 1.4.4 (MIT, Kazuhiko Arase), vendored unchanged from npm; loaded only when a sync QR code is shown
-public/js/coach-chat.js  Coach sidebar (pAbil, pPlan, pIntent, pAsk, pAI/pCanon, wiring for the chat box)
-src/worker.js            the only Worker code: /api/coach (Workers AI reads a Coach message into a JSON request) and /api/sync/<id> (device sync, D1); not published as an asset
-public/js/theme.js       light/dark toggle
-public/js/start.js       runs last: first draw(), then reopen the tab in the URL hash
-```
+All page code is in `public/` (`index.html`, `css/site.css`, `js/*.js`, data in `js/data/`). `public/js/vendor/qrcode.js` is qrcode-generator 1.4.4 (MIT), vendored unchanged from npm.
 
-- **Plain classic scripts, not ES modules.** All files share one global scope, exactly like the old single `<script>`, so a function or `const` in one file is visible in the others. Order matters: index.html loads them in the order above, and a file's top-level code can only use things from files loaded before it (calls inside functions or event handlers run later, so they can reach anything). Don't switch to `import`/`export`: modules don't load from `file://`, and the code relies on the shared scope. A new file needs a `<script src>` tag in the right spot.
+- **Plain classic scripts, not ES modules.** All files share one global scope, exactly like the old single `<script>`, so a function or `const` in one file is visible in the others. Order matters: index.html loads them in the order of its `<script src>` tags, and a file's top-level code can only use things from files loaded before it (calls inside functions or event handlers run later, so they can reach anything). Don't switch to `import`/`export`: modules don't load from `file://`, and the code relies on the shared scope. A new file needs a `<script src>` tag in the right spot.
 - The tiny inline `<script>` in `<head>` (theme from `theme-v1`) stays inline on purpose so the page doesn't flash the wrong theme.
 - Paths inside `site.css` are relative to `css/` (e.g. `url(../ab/sp.png)`).
 - **Styles:** colors are CSS tokens on `:root`, with dark mode under `prefers-color-scheme` and `[data-theme]` overrides. The look follows the "Linear Design System" in Claude Design (dark surfaces, Inter + JetBrains Mono), except the accent, which the owner changed from lime to electric blue (Sept 2026), plus a light theme the system doesn't define. Rules: weights only 400/510/590, uppercase only on labels under 12px, radii 4 (badges) / 6 (controls) / 12 (cards, the max), borders instead of shadows. Primary buttons use `--cta`/`--on-cta` (blue `#5B9BFF` with dark text in dark mode, `#1F5FD1` with white text in light); `--accent` is the same blue for text and bars. The wordmark uses `--logo`/`--logo-em`, taken from the favicon (slate `#141A20`, amber `#E8A33D`; `#B06D0E` in light mode for contrast). Colors that carry meaning (pipeline tiers `--t0..5`, map labels, errors, the CP coin, ability metal chips) are deliberately outside the system. The system's rules live in a block at the end of site.css. check.mjs verifies all three token blocks.
 - UI is plain JS with no framework, rendered by building HTML strings into `innerHTML`.
 
-**`js/data/teams.js` (`const DATA = [...]`) is ~540 KB on one line and `js/data/map.js` (`const MAP = {...}`) is ~56 KB on one line.** Never `Read` or `cat` those lines whole. Inspect them with `head -c 3000 public/js/data/teams.js`, or by loading them in node. Edit them with a script, never by hand.
+**`js/data/teams.js` (`const DATA = [...]`) is ~540 KB on one line and `js/data/map.js` (`const MAP = {...}`) is ~56 KB on one line.** Don't `Read` or `cat` those lines whole, because they would flood the context. Inspect them with `head -c 3000 public/js/data/teams.js`, or by loading them in node, and edit them with a script rather than by hand.
 
 ## Data model
 
