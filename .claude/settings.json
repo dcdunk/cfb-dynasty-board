@@ -16,8 +16,7 @@
       "Edit(/scripts/check.sh)"
     ],
     "ask": [
-      "Bash(*wrangler deploy*)",
-      "Bash(git push*)"
+      "Bash(*wrangler deploy*)"
     ]
   },
   "hooks": {
